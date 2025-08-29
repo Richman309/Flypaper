@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Airplane Game</title>
+  <style>
+    body {
+      margin: 0;
+      overflow: hidden;
+      background: #87CEEB;
+      font-family: Arial, sans-serif;
+    }
+    canvas {
+      display: none;
+      margin: 0 auto;
+      background: black;
+    }
+    #hud {
+      display: none;
+      position: absolute;
+      top: 10px;
+      left: 10px;
+      color: white;
+      font-size: 18px;
+      text-shadow: 1px 1px 2px black;
+    }
+    #menu, #shop {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      background: rgba(0,0,0,0.8);
+      color: white;
+      padding: 20px;
+      border-radius: 10px;
+      text-align: center;
+    }
+    button {
+      display: block;
+      margin: 10px auto;
+      padding: 10px 20px;
+      background: #28a745;
+      border: none;
+      border-radius: 5px;
+      color: white;
+      font-size: 16px;
+      cursor: pointer;
+    }
+    button:hover {
+      background: #218838;
+    }
+  </style>
+</head>
+<body>
+  <div id="hud">HP: 3 | Fuel: 100 | Coins: 0</div>
+  <canvas id="gameCanvas" width="480" height="640"></canvas>
+
+  <!-- Главное меню -->
+  <div id="menu">
+    <h1>✈️ Airplane Game</h1>
+    <button id="startGame">Играть</button>
+    <button id="openShop">Магазин</button>
+  </div>
+
+  <!-- Магазин -->
+  <div id="shop" style="display:none;">
+    <h2>🏪 Магазин</h2>
+    <p id="coinsInfo">Монетки: 0</p>
+    <button id="buyHp">❤️ Купить +1 HP (20)</button>
+    <button id="buyFuel">⛽ Увеличить бак (30)</button>
+    <button id="buySpeed">⚡ Увеличить скорость (40)</button>
+    <button id="backMenu">⬅️ В меню</button>
+  </div>
+
+  <!-- Звуки -->
+  <audio id="bgMusic" src="https://cdn.pixabay.com/download/audio/2023/02/28/audio_7d0bbda0f4.mp3?filename=arcade-music-loop-146562.mp3" loop></audio>
+  <audio id="coinSound" src="https://cdn.pixabay.com/download/audio/2022/03/15/audio_6b8f7c76bb.mp3?filename=coin-pickup-199556.mp3"></audio>
+  <audio id="fuelSound" src="https://cdn.pixabay.com/download/audio/2022/03/15/audio_3a3264a8d6.mp3?filename=fuel-pickup-199550.mp3"></audio>
+  <audio id="hitSound" src="https://cdn.pixabay.com/download/audio/2022/03/15/audio_354bb2d58c.mp3?filename=hit-199547.mp3"></audio>
+  <audio id="gameOverSound" src="https://cdn.pixabay.com/download/audio/2022/03/15/audio_52f7a4a3a3.mp3?filename=game-over-199541.mp3"></audio>
+
+  <script>
+    const canvas = document.getElementById("gameCanvas");
+    const ctx = canvas.getContext("2d");
+    const hud = document.getElementById("hud");
+    const menu = document.getElementById("menu");
+    const shop = document.getElementById("shop");
+    const coinsInfo = document.getElementById("coinsInfo");
+
+    // Кнопки
+    const btnStart = document.getElementById("startGame");
+    const btnOpenShop = document.getElementById("openShop");
+    const btnBackMenu = document.getElementById("backMenu");
+    const btnHp = document.getElementById("buyHp");
+    const btnFuel = document.getElementById("buyFuel");
+    const btnSpeed = document.getElementById("buySpeed");
+
+    // Звуки
+    const bgMusic = document.getElementById("bgMusic");
+    const coinSound = document.getElementById("coinSound");
+    const fuelSound = document.getElementById("fuelSound");
+    const hitSound = document.getElementById("hitSound");
+    const gameOverSound = document.getElementById("gameOverSound");
+
+    // Картинки
+    const planeImg = new Image();
+    planeImg.src = "https://upload.wikimedia.org/wikipedia/commons/5/59/FAA_cartoon_plane.png";
+
+    const cloudImg = new Image();
+    cloudImg.src = "https://upload.wikimedia.org/wikipedia/commons/0/0f/Cartoon_cloud.svg";
+
+    const coinImg = new Image();
+    coinImg.src = "https://upload.wikimedia.org/wikipedia/commons/4/4e/Gold_coins_in_a_stack_jo_01.svg";
+
+    const fuelImg = new Image();
+    fuelImg.src = "https://upload.wikimedia.org/wikipedia/commons/5/56/Gasoline_by_Mitchell_Geere.svg";
+
+    const bgImg = new Image();
+    bgImg.src = "https://images.unsplash.com/photo-1506744038136-46273834b3fb?w=800";
+
+    // Прогресс
+    let totalCoins = parseInt(localStorage.getItem("coins") || "0");
+    let upgradeHp = parseInt(localStorage.getItem("upgradeHp") || "0");
+    let upgradeFuel = parseInt(localStorage.getItem("upgradeFuel") || "0");
+    let upgradeSpeed = parseInt(localStorage.getItem("upgradeSpeed") || "0");
+
+    // Игрок
+    let player;
+    let keys = {};
+    let clouds = [], coins = [], fuels = [];
+    let bgY = 0, bgSpeed = 2;
+    let gameRunning = false;
+
+    function resetGame() {
+      player = {
+        x: 200,
+        y: 500,
+        width: 64,
+        height: 64,
+        hp: 3 + upgradeHp,
+        fuel: 100 + upgradeFuel*20,
+        fuelMax: 100 + upgradeFuel*20,
+        coins: 0,
+        speed: 5 + upgradeSpeed
+      };
+      clouds = [];
+      coins = [];
+      fuels = [];
+      bgY = 0;
+      gameRunning = true;
+    }
+
+    function spawnObjects() {
+      if (Math.random() < 0.03) {
+        clouds.push({x: Math.random()*420, y: -50, width: 64, height: 64});
+      }
+      if (Math.random() < 0.02) {
+        coins.push({x: Math.random()*420, y: -50, width: 32, height: 32});
+      }
+      if (Math.random() < 0.01) {
+        fuels.push({x: Math.random()*420, y: -50, width: 32, height: 32});
+      }
+    }
+
+    function update() {
+      if (!gameRunning) return;
+
+      if (keys["ArrowLeft"] && player.x > 0) player.x -= player.speed;
+      if (keys["ArrowRight"] && player.x < canvas.width - player.width) player.x += player.speed;
+      if (keys["ArrowUp"] && player.y > 0) player.y -= player.speed;
+      if (keys["ArrowDown"] && player.y < canvas.height - player.height) player.y += player.speed;
+
+      player.fuel -= 0.05;
+      if (player.fuel <= 0) gameOver();
+
+      clouds.forEach(c => c.y += 2);
+      coins.forEach(c => c.y += 3);
+      fuels.forEach(f => f.y += 2);
+
+      clouds.forEach((c,i)=>{
+        if (isColliding(player,c)) {
+          player.hp--;
+          hitSound.play();
+          clouds.splice(i,1);
+          if (player.hp<=0) gameOver();
+        }
+      });
+      coins.forEach((c,i)=>{
+        if (isColliding(player,c)) {
+          player.coins++;
+          coinSound.play();
+          coins.splice(i,1);
+        }
+      });
+      fuels.forEach((f,i)=>{
+        if (isColliding(player,f)) {
+          player.fuel = Math.min(player.fuelMax, player.fuel+30);
+          fuelSound.play();
+          fuels.splice(i,1);
+        }
+      });
+
+      clouds = clouds.filter(c=>c.y<640);
+      coins = coins.filter(c=>c.y<640);
+      fuels = fuels.filter(f=>f.y<640);
+
+      hud.textContent = `HP: ${player.hp} | Fuel: ${Math.floor(player.fuel)} | Coins: ${player.coins}`;
+    }
+
+    function drawBackground() {
+      bgY += bgSpeed;
+      if (bgY >= canvas.height) bgY = 0;
+      ctx.drawImage(bgImg, 0, bgY, canvas.width, canvas.height);
+      ctx.drawImage(bgImg, 0, bgY - canvas.height, canvas.width, canvas.height);
+    }
+
+    function draw() {
+      drawBackground();
+      ctx.drawImage(planeImg, player.x, player.y, player.width, player.height);
+      clouds.forEach(c=>ctx.drawImage(cloudImg,c.x,c.y,c.width,c.height));
+      coins.forEach(c=>ctx.drawImage(coinImg,c.x,c.y,c.width,c.height));
+      fuels.forEach(f=>ctx.drawImage(fuelImg,f.x,f.y,f.width,f.height));
+    }
+
+    function isColliding(a,b) {
+      return a.x < b.x+b.width &&
+             a.x+a.width > b.x &&
+             a.y < b.y+b.height &&
+             a.y+a.height > b.y;
+    }
+
+    function gameOver() {
+      gameRunning = false;
+      totalCoins += player.coins;
+      localStorage.setItem("coins", totalCoins);
+      gameOverSound.play();
+      showShop();
+    }
+
+    function loop() {
+      if (gameRunning) {
+        update();
+        draw();
+        spawnObjects();
+      }
+      requestAnimationFrame(loop);
+    }
+
+    // --- Меню ---
+    btnStart.onclick = () => {
+      menu.style.display = "none";
+      shop.style.display = "none";
+      hud.style.display = "block";
+      canvas.style.display = "block";
+      resetGame();
+      bgMusic.volume = 0.3;
+      bgMusic.play();
+    };
+
+    btnOpenShop.onclick = () => {
+      showShop();
+    };
+
+    btnBackMenu.onclick = () => {
+      shop.style.display = "none";
+      menu.style.display = "block";
+    };
+
+    function showShop() {
+      menu.style.display = "none";
+      hud.style.display = "none";
+      canvas.style.display = "none";
+      shop.style.display = "block";
+      coinsInfo.textContent = `Монетки: ${totalCoins}`;
+      bgMusic.pause();
+    }
+
+    // --- Магазин ---
+    btnHp.onclick = () => {
+      if (totalCoins >= 20) {
+        totalCoins -= 20;
+        upgradeHp++;
+        localStorage.setItem("coins", totalCoins);
+        localStorage.setItem("upgradeHp", upgradeHp);
+        coinsInfo.textContent = `Монетки: ${totalCoins}`;
+        alert("Куплено +1 HP!");
+      } else alert("Не хватает монет!");
+    };
+
+    btnFuel.onclick = () => {
+      if (totalCoins >= 30) {
+        totalCoins -= 30;
+        upgradeFuel++;
+        localStorage.setItem("coins", totalCoins);
+        localStorage.setItem("upgradeFuel", upgradeFuel);
+        coinsInfo.textContent = `Монетки: ${totalCoins}`;
+        alert("Бак увеличен!");
+      } else alert("Не хватает монет!");
+    };
+
+    btnSpeed.onclick = () => {
+      if (totalCoins >= 40) {
+        totalCoins -= 40;
+        upgradeSpeed++;
+        localStorage.setItem("coins", totalCoins);
+        localStorage.setItem("upgradeSpeed", upgradeSpeed);
+        coinsInfo.textContent = `Монетки: ${totalCoins}`;
+        alert("Скорость увеличена!");
+      } else alert("Не хватает монет!");
+    };
+
+    // Управление
+    window.addEventListener("keydown", e => keys[e.key] = true);
+    window.addEventListener("keyup", e => keys[e.key] = false);
+
+    bgImg.onload = () => loop();
+  </script>
+</body>
+  </html>
